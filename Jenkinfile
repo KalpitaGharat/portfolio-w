@@ -1,0 +1,46 @@
+pipeline {
+    agent any
+
+    environment {
+        APP_NAME = 'portfolio-website'
+        REPO_URL = 'https://github.com/KalpitaGharat/portfolio-w.git'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: "${REPO_URL}"
+            }
+        }
+
+        stage('Build') {
+            steps {
+                echo "Building ${APP_NAME}"
+                sh 'ls -l'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh 'test -f index.html'
+                echo 'index.html found - test passed'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                echo 'Deploying the website...'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline succeeded'
+        }
+        failure {
+            echo 'Pipeline failed'
+        }
+    }
+}
