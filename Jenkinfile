@@ -28,7 +28,7 @@ pipeline {
 
         stage('Build Image') {
             steps {
-                sh 'docker build -t $IMAGE .'
+                sh 'docker build --pull --no-cache -t $IMAGE .'
             }
         }
 
