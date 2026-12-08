@@ -9,12 +9,14 @@ pipeline {
 
     stages {
 
+        // 1. Checkout source code
         stage('Checkout') {
             steps {
                 git branch: 'main', url: "${REPO}"
             }
         }
 
+        // 2. Scan source code
         stage('Source Scan (Trivy)') {
             steps {
                 sh '''
@@ -26,12 +28,14 @@ pipeline {
             }
         }
 
+        // 3. Build Docker image
         stage('Build Image') {
             steps {
                 sh 'docker build --pull --no-cache -t $IMAGE .'
             }
         }
 
+        // 4. Scan Docker image
         stage('Image Scan (Trivy)') {
             steps {
                 sh '''
@@ -43,27 +47,55 @@ pipeline {
             }
         }
 
+        // 5. Deploy application
         stage('Deploy') {
             steps {
                 sh '''
                     docker rm -f web-app || true
-                    docker run -d --name web-app -p 8082:80 $IMAGE
+
+                    docker run -d \
+                    --name web-app \
+                    -p 8082:80 "$IMAGE"
+
                     sleep 5
                 '''
             }
         }
 
+        // 6. Test deployed application
         stage('Smoke Test') {
             steps {
-                sh 'curl -f http://localhost:8082'
+                sh '''
+                    echo "Testing deployed website..."
+
+                    for i in $(seq 1 10); do
+
+                        if curl -fsS \
+                        http://host.docker.internal:8082/ \
+                        -o /dev/null; then
+
+                            echo "Smoke Test Passed!"
+                            exit 0
+                        fi
+
+                        echo "Waiting for website..."
+                        sleep 3
+                    done
+
+                    echo "Smoke Test Failed!"
+                    exit 1
+                '''
             }
         }
 
+        // 7. Generate security report
         stage('Scan Report') {
             steps {
                 sh '''
-                    trivy image --format json \
-                    --output trivy-deployed.json $IMAGE
+                    trivy image \
+                    --format json \
+                    --output trivy-deployed.json \
+                    "$IMAGE"
                 '''
 
                 archiveArtifacts artifacts: 'trivy-deployed.json'
@@ -72,6 +104,7 @@ pipeline {
     }
 
     post {
+
         success {
             echo 'DevSecOps Pipeline completed successfully!'
         }
