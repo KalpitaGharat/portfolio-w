@@ -1,46 +1,87 @@
+
 pipeline {
     agent any
 
     environment {
-        APP_NAME = 'portfolio-website'
-        REPO_URL = 'https://github.com/KalpitaGharat/portfolio-w.git'
+        IMAGE = "portfolio-web:${BUILD_NUMBER}"
+        REPO = "https://github.com/KalpitaGharat/portfolio-w.git"
     }
 
     stages {
 
         stage('Checkout') {
             steps {
-                git branch: 'main', url: "${REPO_URL}"
+                git branch: 'main', url: "${REPO}"
             }
         }
 
-        stage('Build') {
+        stage('Source Scan (Trivy)') {
             steps {
-                echo "Building ${APP_NAME}"
-                sh 'ls -l'
+                sh '''
+                    trivy fs --scanners vuln,secret \
+                    --severity HIGH,CRITICAL \
+                    --ignore-unfixed \
+                    --exit-code 1 .
+                '''
             }
         }
 
-        stage('Test') {
+        stage('Build Image') {
             steps {
-                sh 'test -f index.html'
-                echo 'index.html found - test passed'
+                sh 'docker build -t $IMAGE .'
+            }
+        }
+
+        stage('Image Scan (Trivy)') {
+            steps {
+                sh '''
+                    trivy image \
+                    --severity HIGH,CRITICAL \
+                    --ignore-unfixed \
+                    --exit-code 1 $IMAGE
+                '''
             }
         }
 
         stage('Deploy') {
             steps {
-                echo 'Deploying the website...'
+                sh '''
+                    docker rm -f web-app || true
+                    docker run -d --name web-app -p 8082:80 $IMAGE
+                    sleep 5
+                '''
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                sh 'curl -f http://localhost:8082'
+            }
+        }
+
+        stage('Scan Report') {
+            steps {
+                sh '''
+                    trivy image --format json \
+                    --output trivy-deployed.json $IMAGE
+                '''
+
+                archiveArtifacts artifacts: 'trivy-deployed.json'
             }
         }
     }
 
     post {
         success {
-            echo 'Pipeline succeeded'
+            echo 'DevSecOps Pipeline completed successfully!'
         }
+
         failure {
-            echo 'Pipeline failed'
+            echo 'DevSecOps Pipeline failed. Check Console Output.'
+        }
+
+        always {
+            echo 'Pipeline execution finished.'
         }
     }
 }
